@@ -7,7 +7,7 @@
 
 This is a greenfield take-home for Elementary (data reliability). The `CANDIDATE_EXERCISE.md`
 brief asks for a system that detects **freshness** (refresh cadence) and **volume** (row count)
-anomalies across 16 Snowflake tables in `DEMO_DB.MIKA_JAFFLE_SHOP_ONLINE`, with human-readable,
+anomalies across 17 Snowflake tables in `DEMO_DB.MIKA_JAFFLE_SHOP_ONLINE`, with human-readable,
 *indicative* output (where / what / expected-vs-actual / significance), minimal per-table config,
 and env-var connection settings.
 
@@ -80,7 +80,7 @@ where this roadmap addresses it.
 | Detection | Per-DB capability interface produces a normalized **signal**; **shared** severity-band mapping (score + optional absolute guards) → normal/warning/error/fatal; config lists which severities alert |
 | Change triggers | **Poll `LAST_ALTERED`-equivalent** via beat → change event → enqueue on-change anomalies; freshness analyzes change cadence; interval anomalies run on their own schedule |
 | Messaging | **Redpanda** (Kafka-API) + a **demo consumer** that logs alerts |
-| Onboarding | `docker compose up` + `setup.sh` bring up the full stack **pre-seeded** (16 tables + default configs) |
+| Onboarding | `docker compose up` + `setup.sh` bring up the full stack **pre-seeded** (17 tables + default configs) |
 
 **Confirmed supporting decisions:** no API auth for local dev (documented as first prod hardening);
 retention enforced by a periodic Celery cleanup task; Grafana datasource + dashboards provisioned as
@@ -188,7 +188,7 @@ ElementryExercise/
     api/
       main.py                # FastAPI app
       routers/               # tables, anomaly_configs, results, capabilities, health
-    seed.py                  # register 16 tables + default anomaly configs
+    seed.py                  # register 17 tables + default anomaly configs
   tests/                     # pytest; detection stats/severity + evaluators are pure and unit-tested
 ```
 
