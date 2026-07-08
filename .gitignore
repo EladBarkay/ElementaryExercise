@@ -61,3 +61,13 @@ MANIFEST
 .env.local
 .env.*.local
 
+# Private keys / credentials (Snowflake key-pair, etc.)
+*.pem
+*.p8
+*.key
+*.der
+# Keep the mount-point dir, ignore any credentials dropped into it.
+secrets/*
+!secrets/.gitkeep
+
+

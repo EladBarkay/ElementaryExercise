@@ -1,0 +1,26 @@
+Important notes:
+* We should try to avoid querying over the actual user’s tables when’s possible -> for security reasons. I’m pretty sure we can access snowflake’s metadata tables to access their dry details (size, last update time, etc.)
+    * As a subpoena of that -> we should check what other metadata we can find out using this tables
+* Desired workflow:
+    * Management API
+        * Add / Remove tables for scanning
+        * For each table, define what anomalies should be detected and how each anomaly calculation is configured
+            * We should have default anomalies with default configuration if not set
+    * DB 
+        * Store scanning configurations -> what to scan and how, retention etc
+        * Store scanning results for viewing them later
+        * NOTE -> dosnt have to be the same DB
+    * Scanner process:
+        * Go though every anomaly and run the actual detection
+            * Some anomalies runned on every const process time (every X seconds)
+            * Some anomalies should be run on every table change (there should be an anomally describing how often does a table change’s)
+        * Save results in the DB
+    * Graphana:
+        * Show anomalies in dashboards for analytical view
+    * Alerts
+        * Each anomaly should have severity. when configuring anomaly, user (or defaults) should define what considers normal, warning, error or fatal.
+        * Anomaly detection configuration should describe what severities should get alerted
+        * The alerts process should check of anomalies that should get alerted, and push them to a kafka topic (you should design what topic / what service etc). 
+        * Later we will connect this topic to whatever alert’s service we want
+* Project structure should allow any user to clone and run locally with no problem. define a setup script, and a docker compose for every technology needed for this project
+    * As for now, don’t think to hard on production ready deployment. Prioritize easy local development first
