@@ -1,0 +1,10 @@
+To make this POC production ready, i would focus on:
+
+* monitoring -> make sure every system / process monitored, with dashboards for viewing deployments statuses. add logs, traces, metrics and profiling where possible and needed
+* clients isolation improvments -> currently the system is designed for one client. on a multiple clients system we will need to improve security (add authentication for accessing API's and visualizations)
+* worker's job partitioning -> currently there is a single worker collecting every anomally. we will probably want to splits its job between clients (for scale + security), and maybe even split the anomaly detection layer code to microservices for every connection type
+* relative to the previues point -> i think i would want to split the codebase to multiple repositories: system API, system UI, worker_kit, <connection_type>_worker, deployments repo (helm chart implementation per client), infreastructure repo etc
+* recheck the utils and libraries im using to make sure they are the best solutions to the problems im trying to solve (maybe Graphana is not the right tool for displaying anomalies overtime; maybe TimescaleDB has better alternatives for saving anomalies, etc)
+* recheck system design choices & find if there are any best practices / tools that can help me solve problems i tried to solve myself here (first example comes to my mind is that maybe there is a better standart for expressing anomaly -> just like there's a standart log format)
+* code cleanups, constraints and tests coverage -> currently all of the written tests are 100% generated and i did not even checked them. in a prod system we need a design manifest expressing the desired structure of code and the team's conventions, and of course actual tests for validating no unecpected changes happned (unit + component + integration + e2e tests)
+* there are currently bugs. they need to get fixed :(

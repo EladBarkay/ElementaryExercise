@@ -1,0 +1,4 @@
+Extra notes:
+
+* Each anomaly type should have a DB specific implementation, because different databases act differently and allow different approaches (allowing us to prioritize security / speed / cost etc)
+* In the future I want to allow users define custom anomalies queries & parsing, beside’s the default existing ones. Consider it when designing the code, DO NOT IMPLEMENT IT YET.

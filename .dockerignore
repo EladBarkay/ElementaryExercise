@@ -1,0 +1,17 @@
+.git
+.venv
+venv
+__pycache__
+*.pyc
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.p8
+*.key
+.pytest_cache
+.ruff_cache
+.DS_Store
+ROADMAP.md
+*.txt

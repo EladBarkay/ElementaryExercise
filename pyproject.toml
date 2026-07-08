@@ -1,0 +1,48 @@
+[project]
+name = "anomaly"
+version = "0.1.0"
+description = "Table anomaly detection (freshness + volume) over Snowflake — metadata-first, source-agnostic"
+requires-python = ">=3.11"
+dependencies = [
+    # API
+    "fastapi>=0.111",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    # storage
+    "sqlalchemy>=2.0",
+    "alembic>=1.13",
+    "psycopg[binary]>=3.1",
+    # scanner
+    "celery>=5.4",
+    "redis>=5.0",
+    # messaging
+    "confluent-kafka>=2.4",
+    # connectors
+    "snowflake-connector-python>=3.11",
+    "cryptography>=42.0",
+    # misc
+    "isodate>=0.6",          # ISO-8601 duration parsing (P30D, ...)
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2",
+    "pytest-cov>=5.0",
+    "ruff>=0.5",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/anomaly"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
