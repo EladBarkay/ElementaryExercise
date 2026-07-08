@@ -23,6 +23,7 @@ class VolumeParams(BaseModel):
     baseline: VolumeBaseline = Field(default_factory=VolumeBaseline)
     direction: Literal["both", "drop", "spike"] = "both"
     seasonality: Literal["none"] = "none"
+    detection_method: str = "metadata"              # connector-declared; only metadata implemented
     z_threshold: float = 3.5
 
 

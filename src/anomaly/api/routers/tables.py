@@ -21,6 +21,7 @@ def create_table(body: MonitoredTableCreate, db: Session = Depends(get_db)) -> m
     table = models.MonitoredTable(
         source_id=body.source_id, database=body.database, schema=body.db_schema,
         table_name=body.table_name, enabled=body.enabled, labels=body.labels,
+        owner_email=body.owner_email,
     )
     db.add(table)
     db.commit()

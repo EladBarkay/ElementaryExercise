@@ -18,6 +18,8 @@ class FreshnessParams(BaseModel):
     min_events: int = Field(default=5, ge=2)
     lookback: str = "P30D"                          # ISO-8601 duration
     expected_cadence_seconds: Optional[float] = None  # override inferred cadence
+    grace_period_seconds: float = 0.0               # tolerance past cadence before flagging stale
+    detection_method: str = "metadata"              # connector-declared; only metadata implemented
     z_threshold: float = 3.5
 
 

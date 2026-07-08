@@ -122,7 +122,11 @@ def detect_for_config(session: Session, config: models.AnomalyConfig,
     try:
         effective = resolve_effective(_defaults_row(session, config.anomaly_type),
                                       _config_row(config))
-        params = at.params_model(**(effective.get("params") or {}))
+        # the connector-declared detection_method (a column) seeds the params
+        # so it flows through the unchanged collect_*(table, params, history) API
+        params_dict = dict(effective.get("params") or {})
+        params_dict.setdefault("detection_method", config.detection_method or "metadata")
+        params = at.params_model(**params_dict)
         history = build_history_view(session, table, now=now)
         method = getattr(connector, at.capability_method)
         signal = method(table_ref(table), params, history)

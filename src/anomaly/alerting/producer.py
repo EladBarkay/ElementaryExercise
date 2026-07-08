@@ -51,6 +51,9 @@ def build_alert_payload(result: models.AnomalyResult, table: Any, source: Any,
         "deviation_pct": result.deviation_pct,
         "window": {"start": _iso(result.window_start), "end": _iso(result.window_end)},
         "message": result.message,
+        "owner_email": getattr(table, "owner_email", None),   # alert routing
+        "grace_period_applied": bool((getattr(result, "details", None) or {})
+                                     .get("grace_period_applied", False)),
         "detected_at": _iso(result.detected_at),
     }
 

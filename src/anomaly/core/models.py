@@ -91,6 +91,7 @@ class MonitoredTable(Base, TimestampMixin):
     table_name: Mapped[str] = mapped_column(Text, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     labels: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default=text("'{}'"))
+    owner_email: Mapped[str | None] = mapped_column(Text)  # for alert routing
 
     source: Mapped["Source"] = relationship(back_populates="tables")
     anomaly_configs: Mapped[list["AnomalyConfig"]] = relationship(
@@ -122,6 +123,14 @@ class AnomalyConfig(Base, TimestampMixin):
         Boolean, nullable=False, server_default=text("false")
     )
     retention_days: Mapped[int | None] = mapped_column(Integer)
+    # Per-config scheduling: when the next interval run is due (set by the
+    # scanner after each enqueue). NULL = due now / never run.
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    # Which measurement approach the connector should use (connector-declared).
+    detection_method: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'metadata'"))
+    # Provenance of the effective config: 'auto' (inferred at run time) vs
+    # 'user' (explicit overrides supplied). No inferred values are persisted.
+    config_source: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'auto'"))
 
     table: Mapped["MonitoredTable"] = relationship(back_populates="anomaly_configs")
 

@@ -47,3 +47,10 @@ class Connector(ABC):
         """Optional: report what extra metadata this source exposes (and what
         access failed). Default: nothing discovered."""
         return {}
+
+    # -- detection methods ----------------------------------------------------
+    def supported_methods(self, anomaly_type: str) -> set[str]:
+        """Measurement methods this connector can use for an anomaly type
+        (cost/precision trade-off; see the design doc). Default: metadata only.
+        Overridden per connector as richer methods are implemented."""
+        return {"metadata"}

@@ -33,6 +33,15 @@ def _lookback_cutoff(now: datetime, iso_duration: str) -> datetime:
     return now - isodate.parse_duration(iso_duration)
 
 
+def _require_metadata(method: str) -> None:
+    """Only the metadata method is implemented today. table_scan/query_history
+    are declared design seams (see the design doc) — fail loudly if requested."""
+    if method != "metadata":
+        raise NotImplementedError(
+            f"detection_method {method!r} not implemented (only 'metadata')"
+        )
+
+
 @register_connector
 class SnowflakeConnector(Connector):
     source_type = "snowflake"
@@ -124,6 +133,7 @@ class SnowflakeConnector(Connector):
     def collect_freshness(
         self, table: TableRef, params: FreshnessParams, history: HistoryView
     ) -> DetectionSignal:
+        _require_metadata(params.detection_method)
         now = history.now or datetime.now(timezone.utc)
         cutoff = _lookback_cutoff(now, params.lookback)
         changes = sorted(t for t in history.change_timestamps if t >= cutoff)
@@ -163,7 +173,11 @@ class SnowflakeConnector(Connector):
             rng = None
         staleness_hours = staleness / 3600.0
 
-        is_stale = cadence is not None and staleness > cadence and score >= params.z_threshold
+        grace = params.grace_period_seconds or 0.0
+        is_stale = (cadence is not None and staleness > cadence + grace
+                    and score >= params.z_threshold)
+        # a table that is late but within the grace window is not flagged
+        grace_applied = cadence is not None and cadence < staleness <= cadence + grace
         status = ResultStatus.ANOMALY if is_stale else ResultStatus.OK
         direction = Direction.STALE if is_stale else Direction.NONE
 
@@ -189,13 +203,15 @@ class SnowflakeConnector(Connector):
                       "median_gap_seconds": cadence, "mad": stats.mad(gaps)},
             message=message,
             details={"approach": "metadata:LAST_ALTERED transitions",
-                     "staleness_hours": staleness_hours},
+                     "staleness_hours": staleness_hours,
+                     "grace_period_applied": grace_applied},
         )
 
     # -- capability: volume ---------------------------------------------------
     def collect_volume(
         self, table: TableRef, params: VolumeParams, history: HistoryView
     ) -> DetectionSignal:
+        _require_metadata(params.detection_method)
         now = history.now or datetime.now(timezone.utc)
         cutoff = _lookback_cutoff(now, params.baseline.window)
         points = [p for p in history.series("row_count")

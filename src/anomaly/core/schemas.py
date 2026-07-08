@@ -43,6 +43,7 @@ class MonitoredTableCreate(BaseModel):
     table_name: str
     enabled: bool = True
     labels: dict[str, Any] = Field(default_factory=dict)
+    owner_email: Optional[str] = None
 
 
 class MonitoredTableRead(BaseModel):
@@ -54,6 +55,7 @@ class MonitoredTableRead(BaseModel):
     table_name: str
     enabled: bool
     labels: dict[str, Any]
+    owner_email: Optional[str] = None
 
 
 # --- anomaly configs -------------------------------------------------------
@@ -62,6 +64,7 @@ class AnomalyConfigCreate(BaseModel):
     anomaly_type: str
     name: Optional[str] = None                     # defaults to anomaly_type
     enabled: bool = True
+    detection_method: Optional[str] = None         # connector-declared; defaults to 'metadata'
     schedule: Optional[dict[str, Any]] = None
     params: Optional[dict[str, Any]] = None
     severity_bands: Optional[list[dict[str, Any]]] = None
@@ -86,6 +89,8 @@ class AnomalyConfigRead(BaseModel):
     anomaly_type: str
     name: str
     enabled: bool
+    detection_method: str
+    config_source: str
     schedule: Optional[dict[str, Any]]
     params: Optional[dict[str, Any]]
     severity_bands: Optional[list[dict[str, Any]]]

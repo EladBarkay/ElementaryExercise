@@ -107,6 +107,22 @@ monitoring setups know a table's expected refresh interval up front. Against a l
 the detector infers the cadence from observed change history instead (the `insufficient_data` path,
 which is what those 17 rows show before the SLA was declared).
 
+## Worker design alignment
+
+A follow-up design doc (`anomaly-detection-worker-design.md`) was pressure-tested against this
+already-running system with a 5-advisor LLM-council review, then selectively adopted:
+
+- **Adopted:** per-config `next_run_at` scheduling (each config runs on its own cadence, not every
+  config every beat tick) + a light `detect` retry; `owner_email` alert routing; a freshness
+  `grace_period`; `detection_method` as a connector-declared enum (`metadata` implemented, other
+  methods declared as seams) validated at the API; a `config_source` (auto|user) provenance flag.
+- **Deferred (with rationale):** persisted write-back of inferred cadence/baseline — recomputing from
+  history each run keeps every scan truthful and avoids cache-invalidation/stale false-negatives;
+  `confidence` scoring (no consumer or calibration data yet); cascading `depends_on_detector_id`
+  (unneeded on a single worker); and the `tables`/`anomaly_detectors` rename (high migration risk on a
+  live DB for zero user gain). `supported_detectors` remains derived from the capability interfaces —
+  one source of truth, not a parallel list.
+
 ## Credentials
 
 No credentials are committed. `.gitignore` covers `.env`, `*.pem`, `*.p8`, `*.key`, and `secrets/*`

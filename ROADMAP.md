@@ -105,6 +105,23 @@ below constrain *how* the phases above are built, without cutting the architectu
 | Guaranteed on-camera anomaly | **Volume** is the anomaly we demo live (fires from `metric_history` accumulated over minutes). **Freshness cadence** needs several observed changes and may sit at `insufficient_data` in a short window — treated as best-effort for the live demo. |
 | Abstraction discipline | Capability-interface model (the `extra notes.txt` differentiator) is kept but built **thin**: 2 interfaces (`SupportsFreshness`/`SupportsVolume`), 1 connector, no speculative generality beyond the documented `SupportsCustomQuery` stub. |
 
+## Worker design alignment (`anomaly-detection-worker-design.md`)
+
+A later worker design doc was reconciled against this (already-built) system via an LLM-council review.
+**Adopted** (mapped onto the existing architecture): per-config `next_run_at` scheduling (the scanner
+now honors each config's cadence instead of re-enqueuing all every tick) + light `detect` retry;
+`owner_email` on tables → alert routing field; `grace_period_seconds` on freshness; `detection_method`
+as a **connector-declared** enum (`supported_methods`; only `metadata` implemented, `table_scan`/
+`query_history` are declared seams) validated at the API; a `config_source` (`auto`|`user`) provenance
+flag.
+
+**Deferred by design** (recorded rationale): persisting inferred cadence/baseline back into config
+(`is_auto_detected` write-back) — the council flagged it as reintroducing cache-invalidation/stale
+false-negatives, whereas recomputing from history each run keeps every scan truthful; `confidence`
+scoring (no consumer/calibration yet); `depends_on_detector_id` cascading (YAGNI on a single worker);
+and the `tables`/`anomaly_detectors` rename (net-zero user value, high migration risk). `supported_
+detectors` stays derived from the capability interfaces (single source of truth), not a parallel list.
+
 ## Architecture
 
 ```

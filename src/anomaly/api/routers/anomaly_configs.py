@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from anomaly.connectors.registry import source_type_supports
+from anomaly.connectors.registry import build_connector, source_type_supports
 from anomaly.core import models
 from anomaly.core.db import get_db
 from anomaly.core.schemas import (
@@ -40,6 +40,18 @@ def create_config(body: AnomalyConfigCreate, db: Session = Depends(get_db)) -> m
             f"(connector lacks {at.capability_method})",
         )
 
+    # detection_method gate: the connector must support the requested method
+    method = body.detection_method or "metadata"
+    supported_methods = build_connector(source.type, source.config or {}).supported_methods(
+        body.anomaly_type
+    )
+    if method not in supported_methods:
+        raise HTTPException(
+            400,
+            f"{source.type} does not support detection_method {method!r} for "
+            f"{body.anomaly_type!r} (supported: {sorted(supported_methods)})",
+        )
+
     # validate any provided params against the type's model
     if body.params is not None:
         try:
@@ -47,9 +59,13 @@ def create_config(body: AnomalyConfigCreate, db: Session = Depends(get_db)) -> m
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(422, f"invalid params: {exc}") from exc
 
+    # provenance: explicit overrides => user-configured, else auto (inferred at run time)
+    config_source = "user" if (body.params or body.schedule) else "auto"
+
     config = models.AnomalyConfig(
         table_id=body.table_id, anomaly_type=body.anomaly_type,
         name=body.name or body.anomaly_type, enabled=body.enabled,
+        detection_method=method, config_source=config_source,
         schedule=body.schedule, params=body.params, severity_bands=body.severity_bands,
         alert_severities=body.alert_severities,
         requires_data_access=body.requires_data_access, retention_days=body.retention_days,

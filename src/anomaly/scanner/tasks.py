@@ -107,10 +107,13 @@ def _enqueue_on_change(session, table) -> None:
 
 @celery_app.task(name="anomaly.scanner.tasks.run_interval_anomalies")
 def run_interval_anomalies() -> dict:
-    """Enqueue detection for every enabled interval-scheduled config.
+    """Enqueue detection for interval configs that are DUE.
 
-    POC simplification: enqueues all due interval configs each beat tick rather
-    than tracking per-config next-run timestamps (see ROADMAP scheduling note)."""
+    Each config carries its own next_run_at; we enqueue only those due now and
+    immediately push next_run_at forward by the config's interval. This honors
+    per-config cadence and doubles as dedup (the next beat tick won't re-enqueue
+    a config that isn't due yet)."""
+    now = datetime.now(timezone.utc)
     enqueued = 0
     with session_scope() as session:
         configs = session.execute(
@@ -118,16 +121,30 @@ def run_interval_anomalies() -> dict:
         ).scalars().all()
         for config in configs:
             at = anomaly_registry.get(config.anomaly_type)
-            kind = (config.schedule or {}).get("kind") or (at.schedule_kind if at else None)
-            if kind == "interval":
-                detect.delay(str(config.id))
-                enqueued += 1
+            schedule = config.schedule
+            if schedule is None:
+                default = session.get(models.AnomalyTypeDefault, config.anomaly_type)
+                schedule = default.schedule if default else None
+            kind = (schedule or {}).get("kind") or (at.schedule_kind if at else None)
+            if kind != "interval":
+                continue
+            if config.next_run_at is not None and config.next_run_at > now:
+                continue  # not due yet
+            interval = (schedule or {}).get("interval_seconds") or 300
+            config.next_run_at = now + timedelta(seconds=interval)
+            detect.delay(str(config.id))
+            enqueued += 1
     return {"enqueued": enqueued}
 
 
-@celery_app.task(name="anomaly.scanner.tasks.detect")
-def detect(config_id: str) -> dict:
-    """Evaluate one anomaly config, persist the result, dispatch alert if due."""
+@celery_app.task(name="anomaly.scanner.tasks.detect", bind=True,
+                 autoretry_for=(Exception,), max_retries=3, retry_backoff=True,
+                 retry_backoff_max=60)
+def detect(self, config_id: str) -> dict:
+    """Evaluate one anomaly config, persist the result, dispatch alert if due.
+
+    Detection errors are recorded as error results by the engine (not raised);
+    autoretry here covers transient infrastructure failures (DB/broker) only."""
     with session_scope() as session:
         config = session.get(models.AnomalyConfig, config_id)
         if config is None or not config.enabled:
