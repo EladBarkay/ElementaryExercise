@@ -22,6 +22,12 @@ Per the exercise's encouragement to use AI tools, this project was built with an
   the sign.
 - **A factual slip:** the roadmap said "16 tables"; the brief actually lists **17**. The seed/smoke-
   test code was correct, but the prose was wrong until I reconciled it.
+- **Two bugs only the live run exposed** (unit tests couldn't, since they don't hit Postgres):
+  hypertable primary keys were declared via `__mapper_args__`, which sets the ORM's PK but not the
+  DDL — so the real tables got a single-column PK on the time key and same-instant inserts collided;
+  fixed by making both columns real PK columns. That in turn broke `session.get(..., id)` (composite
+  PK needs a tuple), fixed to query by the id column. Also `scripts/` wasn't copied into the image
+  though the README told users to run it there.
 - **Scope discipline.** Left to itself it would happily gold-plate; I kept it to the demoable core and
   explicitly deferred scheduling fidelity, seasonality, and the custom-anomaly implementation.
 

@@ -69,22 +69,43 @@ statistics.
 
 ## Example run
 
-> Replace this with the actual output once the stack is run against Snowflake. The message format the
-> system produces (from `anomaly_results.message`) reads:
+Run live against the customer Snowflake account (17 monitored tables). The dataset is a **static
+snapshot** — every metric had a single distinct value across polls — so volume correctly reported
+`ok` (observed == expected, 0σ) and no false positives were raised. Freshness, given an hourly SLA
+(`expected_cadence_seconds: 3600`) and real `LAST_ALTERED` timestamps ~27h old, surfaced **17 fatal
+freshness anomalies** — computed entirely from real metadata, no fabricated rows:
 
 ```
-RAW_ORDERS_TRAINING volume drop to 240 rows (expected ~1200, normal 1050-1350; -80%; 6.1σ)
-  severity: fatal   status: anomaly   metric: row_count   direction: drop
-  window: 2026-07-08T00:00Z .. 2026-07-08T12:00Z
+anomaly_type | status            | severity | count
+freshness    | anomaly           | fatal    |    17
+freshness    | insufficient_data | normal   |    17   (runs before the SLA was declared)
+volume       | ok                | normal   |   731
+volume       | insufficient_data | normal   |    85
+
+# indicative message (anomaly_results.message):
+STG_WEBSITE_SESSIONS last changed 27.2h ago (typical cadence ~1.0h; 27.2σ)
+  severity: fatal   status: anomaly   metric: staleness_seconds   direction: stale
 ```
 
-and the alert emitted to `anomaly.alerts` is the self-contained JSON contract in
-`ROADMAP.md → Kafka alert message`. Capture via:
+All 17 were produced to the `anomaly.alerts` Kafka topic and logged by the demo consumer:
+
+```
+[alert-consumer] ALERT [FATAL] DEMO_DB.MIKA_JAFFLE_SHOP_ONLINE.RAW_ORDERS_TRAINING —
+  RAW_ORDERS_TRAINING last changed 27.2h ago (typical cadence ~1.0h; 27.2σ)
+```
+
+The alert body is the self-contained JSON contract in `ROADMAP.md → Kafka alert message`. Reproduce:
 
 ```bash
 curl "localhost:8000/results?status=anomaly" | jq
 docker compose logs consumer | grep ALERT
 ```
+
+**Note on the static dataset.** Because the demo tables don't change, no anomaly deviates naturally.
+Rather than fabricate data, freshness uses a **declared cadence (SLA)** — a real feature: many
+monitoring setups know a table's expected refresh interval up front. Against a live, changing table
+the detector infers the cadence from observed change history instead (the `insufficient_data` path,
+which is what those 17 rows show before the SLA was declared).
 
 ## Credentials
 

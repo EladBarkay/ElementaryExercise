@@ -17,6 +17,7 @@ RUN uv pip install --system -r pyproject.toml
 COPY src/ ./src/
 COPY alembic.ini ./
 COPY migrations/ ./migrations/
+COPY scripts/ ./scripts/
 ENV PYTHONPATH=/app/src
 
 # Command supplied by docker-compose (worker | beat | consumer).

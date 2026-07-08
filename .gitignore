@@ -71,3 +71,6 @@ secrets/*
 !secrets/.gitkeep
 
 
+
+# Dropped credential files (this exercise)
+auth.*

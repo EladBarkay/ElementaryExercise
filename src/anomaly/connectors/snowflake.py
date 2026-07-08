@@ -128,25 +128,42 @@ class SnowflakeConnector(Connector):
         cutoff = _lookback_cutoff(now, params.lookback)
         changes = sorted(t for t in history.change_timestamps if t >= cutoff)
 
-        if len(changes) < params.min_events:
+        declared = params.expected_cadence_seconds
+        # With a declared cadence (an SLA) we only need the last change time; we
+        # do not have to infer the cadence from a history of changes.
+        min_changes = 1 if declared is not None else params.min_events
+        if len(changes) < min_changes:
+            need = "1 change (declared cadence)" if declared is not None \
+                else f"{params.min_events} changes"
             return DetectionSignal(
                 status=ResultStatus.INSUFFICIENT_DATA,
                 metric="staleness_seconds",
                 message=(f"{table.table_name}: only {len(changes)} change(s) in lookback "
-                         f"(need {params.min_events})"),
+                         f"(need {need})"),
                 window_start=cutoff, window_end=now,
                 baseline={"method": "cadence_mad", "n_changes": len(changes)},
             )
 
         gaps = stats.inter_event_gaps(changes)
-        cadence = params.expected_cadence_seconds or stats.median_or_none(gaps)
+        cadence = declared if declared is not None else stats.median_or_none(gaps)
         last_change = changes[-1]
         staleness = (now - last_change).total_seconds()
-        score = stats.modified_z_score(staleness, gaps)
-        rng = stats.expected_range(gaps, params.z_threshold)
+
+        # Significance: robust z-score of staleness against the observed gap
+        # distribution when we have one; otherwise the overdue ratio against the
+        # declared cadence (how many cadences overdue).
+        if len(gaps) >= 2:
+            score = abs(stats.modified_z_score(staleness, gaps))
+            rng = stats.expected_range(gaps, params.z_threshold)
+        elif cadence:
+            score = staleness / cadence
+            rng = (0.0, cadence)
+        else:
+            score = 0.0
+            rng = None
         staleness_hours = staleness / 3600.0
 
-        is_stale = score >= params.z_threshold and staleness > (cadence or 0)
+        is_stale = cadence is not None and staleness > cadence and score >= params.z_threshold
         status = ResultStatus.ANOMALY if is_stale else ResultStatus.OK
         direction = Direction.STALE if is_stale else Direction.NONE
 

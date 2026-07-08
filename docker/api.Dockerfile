@@ -18,6 +18,7 @@ RUN uv pip install --system -r pyproject.toml
 COPY src/ ./src/
 COPY alembic.ini ./
 COPY migrations/ ./migrations/
+COPY scripts/ ./scripts/
 ENV PYTHONPATH=/app/src
 
 EXPOSE 8000

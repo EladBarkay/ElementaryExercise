@@ -1,5 +1,7 @@
-# Provisioned TimescaleDB (Postgres) datasource. Local-dev credentials match
-# docker-compose defaults; override via env for other setups.
+# Provisioned TimescaleDB (Postgres) datasource. Credentials are the
+# docker-compose local-dev defaults (literal, not env-interpolated: Grafana
+# does not support bash-style ${VAR:-default}, and POSTGRES_* is not injected
+# into the grafana container). Change here if you change compose defaults.
 apiVersion: 1
 
 datasources:
@@ -8,13 +10,13 @@ datasources:
     type: postgres
     access: proxy
     url: timescaledb:5432
-    user: ${POSTGRES_USER:-anomaly}
+    user: anomaly
     isDefault: true
     jsonData:
-      database: ${POSTGRES_DB:-anomaly}
+      database: anomaly
       sslmode: disable
       postgresVersion: 1600
       timescaledb: true
     secureJsonData:
-      password: ${POSTGRES_PASSWORD:-anomaly}
+      password: anomaly
     editable: true

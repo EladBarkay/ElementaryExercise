@@ -161,7 +161,10 @@ def dispatch_alerts(result_id: str) -> dict:
     from anomaly.alerting.producer import produce_alert
 
     with session_scope() as session:
-        result = session.get(models.AnomalyResult, result_id)
+        # AnomalyResult has a composite PK (id, detected_at); look up by id.
+        result = session.execute(
+            select(models.AnomalyResult).where(models.AnomalyResult.id == result_id)
+        ).scalars().first()
         if result is None:
             return {"skipped": True}
         record = produce_alert(session, result)

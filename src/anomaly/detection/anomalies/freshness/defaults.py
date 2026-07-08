@@ -28,8 +28,10 @@ FRESHNESS = register(
         schedule_kind="on_change",
         demo_schedule={"kind": "on_change"},
         prod_schedule={"kind": "on_change"},
-        demo_params={"method": "cadence_mad", "min_events": 3, "lookback": "PT30M",
-                     "z_threshold": 3.0},
+        # Demo declares an hourly SLA so real staleness registers even before a
+        # cadence can be inferred from live change history (static demo dataset).
+        demo_params={"method": "cadence_mad", "min_events": 3, "lookback": "P7D",
+                     "expected_cadence_seconds": 3600, "z_threshold": 3.0},
         prod_params={"method": "cadence_mad", "min_events": 5, "lookback": "P30D",
                      "z_threshold": 3.5},
         severity_bands=SEVERITY_BANDS,

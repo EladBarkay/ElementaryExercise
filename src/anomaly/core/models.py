@@ -148,14 +148,15 @@ class AnomalyResult(Base):
     reads. Composite PK includes the hypertable time column."""
     __tablename__ = "anomaly_results"
 
+    # Composite PK: both columns are real PK columns so the DDL emits
+    # PRIMARY KEY (id, detected_at) — TimescaleDB requires the partition column
+    # (detected_at) in every unique index, and id keeps rows addressable.
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), server_default=text("gen_random_uuid()"), nullable=False
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
     )
     detected_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), primary_key=True, nullable=False
     )
-    # id is part of the PK so the row is uniquely addressable alongside the time key.
-    __mapper_args__ = {"primary_key": [id, detected_at]}
 
     run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
     table_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
@@ -206,12 +207,11 @@ class MetricHistory(Base):
     __tablename__ = "metric_history"
 
     id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), server_default=text("gen_random_uuid()"), nullable=False
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
     )
     observed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), primary_key=True, nullable=False
     )
-    __mapper_args__ = {"primary_key": [id, observed_at]}
 
     run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     table_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)

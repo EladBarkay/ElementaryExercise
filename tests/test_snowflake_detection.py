@@ -97,6 +97,28 @@ def test_freshness_on_cadence_is_ok():
     assert sig.status is ResultStatus.OK
 
 
+def test_freshness_declared_cadence_flags_stale_with_one_change():
+    # Only ONE observed change (can't infer cadence), but a declared hourly SLA
+    # plus real 27h staleness => a severe freshness anomaly.
+    conn = SnowflakeConnector()
+    hist = _freshness_history([], stale_seconds=27 * 3600)  # single change, 27h ago
+    sig = conn.collect_freshness(
+        TABLE, FreshnessParams(expected_cadence_seconds=3600, lookback="P7D",
+                               z_threshold=3.0), hist)
+    assert sig.status is ResultStatus.ANOMALY
+    assert sig.direction is Direction.STALE
+    assert sig.score >= 20  # ~27 cadences overdue
+    assert sig.details["staleness_hours"] >= 26
+
+
+def test_freshness_declared_cadence_ok_when_fresh():
+    conn = SnowflakeConnector()
+    hist = _freshness_history([], stale_seconds=600)  # 10 min, within hourly SLA
+    sig = conn.collect_freshness(
+        TABLE, FreshnessParams(expected_cadence_seconds=3600, lookback="P7D"), hist)
+    assert sig.status is ResultStatus.OK
+
+
 def test_freshness_insufficient_data():
     conn = SnowflakeConnector()
     hist = _freshness_history([300], stale_seconds=300)
