@@ -19,6 +19,7 @@ from anomaly.core.types import (
     HistoryView,
     MetricPoint,
     ResultStatus,
+    SchemaSnapshotPoint,
     Severity,
     TableMetadata,
     TableRef,
@@ -58,6 +59,16 @@ def build_history_view(session: Session, table: models.MonitoredTable,
             .order_by(models.MetricHistory.observed_at)
         ).all()
         view.add_series(metric, [MetricPoint(observed_at=ts, value=v) for ts, v in rows])
+
+    # schema signatures (oldest→newest) — schema_drift diffs the two most recent
+    snaps = session.execute(
+        select(models.SchemaSnapshot.observed_at, models.SchemaSnapshot.columns)
+        .where(models.SchemaSnapshot.table_id == table.id)
+        .order_by(models.SchemaSnapshot.observed_at)
+    ).all()
+    view.schema_snapshots = [
+        SchemaSnapshotPoint(observed_at=ts, columns=cols or []) for ts, cols in snaps
+    ]
 
     # latest metadata snapshot (best-effort) for connectors that want it
     latest_rc = view.series("row_count")

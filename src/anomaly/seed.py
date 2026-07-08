@@ -28,7 +28,7 @@ TABLES = [
 ]
 
 # Which anomaly types to attach to every table by default.
-DEFAULT_ANOMALIES = ["freshness", "volume"]
+DEFAULT_ANOMALIES = ["freshness", "volume", "schema_drift"]
 
 
 def seed() -> None:

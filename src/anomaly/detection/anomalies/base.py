@@ -86,4 +86,5 @@ def _ensure_loaded() -> None:
     _loaded = True
     # side-effect imports: each module calls register()
     from anomaly.detection.anomalies.freshness import defaults as _f  # noqa: F401
+    from anomaly.detection.anomalies.schema_drift import defaults as _s  # noqa: F401
     from anomaly.detection.anomalies.volume import defaults as _v  # noqa: F401

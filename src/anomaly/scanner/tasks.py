@@ -16,6 +16,12 @@ from anomaly.scanner.engine import detect_for_config, get_connector, table_ref
 
 log = logging.getLogger(__name__)
 
+# Anomaly types whose on-change trigger is a *schema-signature* change rather
+# than a LAST_ALTERED (data/DDL) change. They are enqueued from the schema
+# snapshot path, so a row-level change doesn't spuriously re-run schema-drift
+# detection (and vice-versa). Kept in one place; both enqueue paths reference it.
+_SCHEMA_TRIGGERED = {"schema_drift"}
+
 
 def _to_epoch(dt: datetime | None) -> float | None:
     return dt.timestamp() if dt else None
@@ -28,6 +34,7 @@ def poll_metadata() -> dict:
     now = datetime.now(timezone.utc)
     polled = 0
     changes = 0
+    schema_changes = 0
     with session_scope() as session:
         sources = session.execute(
             select(models.Source).where(models.Source.enabled.is_(True))
@@ -58,7 +65,15 @@ def poll_metadata() -> dict:
 
                     if _detect_change(session, table, meta.last_altered, now):
                         changes += 1
-                        _enqueue_on_change(session, table)
+                        # LAST_ALTERED change → on-change types EXCEPT the ones
+                        # driven by schema signatures.
+                        _enqueue_on_change(session, table, exclude=_SCHEMA_TRIGGERED)
+
+                    # schema-signature snapshot + on-change trigger (metadata only)
+                    if _detect_schema_change(session, table, connector,
+                                             table_ref(table), now):
+                        schema_changes += 1
+                        _enqueue_on_change(session, table, only=_SCHEMA_TRIGGERED)
 
                 run.status = "ok"
                 run.tables_scanned = len(tables)
@@ -69,7 +84,7 @@ def poll_metadata() -> dict:
             finally:
                 run.finished_at = datetime.now(timezone.utc)
                 connector.close()
-    return {"polled": polled, "changes": changes}
+    return {"polled": polled, "changes": changes, "schema_changes": schema_changes}
 
 
 def _detect_change(session, table, new_last_altered, now) -> bool:
@@ -95,9 +110,42 @@ def _detect_change(session, table, new_last_altered, now) -> bool:
     return True
 
 
-def _enqueue_on_change(session, table) -> None:
+def _detect_schema_change(session, table, connector, tref, now) -> bool:
+    """Snapshot the table's column signature; record a new schema_snapshots row
+    on the first observation or when the signature changed. Returns True if a
+    snapshot was written (i.e. detection should run). No-op (returns False) for
+    connectors that don't expose a signature."""
+    signature = connector.get_schema_signature(tref)
+    if signature is None:
+        return False  # connector doesn't support schema signatures — unaffected
+    prev = session.execute(
+        select(models.SchemaSnapshot.columns)
+        .where(models.SchemaSnapshot.table_id == table.id)
+        .order_by(models.SchemaSnapshot.observed_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+    if prev is not None and prev == signature:
+        return False  # no structural change since last snapshot
+
+    session.add(models.SchemaSnapshot(
+        table_id=table.id, observed_at=now, columns=signature,
+    ))
+    return True
+
+
+def _enqueue_on_change(session, table, only=None, exclude=None) -> None:
+    """Enqueue detection for the table's enabled on_change configs.
+
+    ``only`` / ``exclude`` filter by anomaly_type so distinct triggers (a
+    LAST_ALTERED change vs a schema-signature change) enqueue only the configs
+    that respond to them — avoiding over-enqueuing unrelated on_change types."""
     for config in table.anomaly_configs:
         if not config.enabled:
+            continue
+        if only is not None and config.anomaly_type not in only:
+            continue
+        if exclude is not None and config.anomaly_type in exclude:
             continue
         at = anomaly_registry.get(config.anomaly_type)
         kind = (config.schedule or {}).get("kind") or (at.schedule_kind if at else None)
