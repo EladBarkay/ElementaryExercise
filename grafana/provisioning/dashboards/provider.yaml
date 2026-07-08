@@ -6,7 +6,9 @@ providers:
     type: file
     disableDeletion: false
     updateIntervalSeconds: 15
-    allowUiUpdates: true
+    # Provisioned files are the source of truth; UI edits must not shadow them
+    # (prevents a stale/edited panel from persisting a broken query).
+    allowUiUpdates: false
     options:
       path: /etc/grafana/provisioning/dashboards
       foldersFromFilesStructure: false

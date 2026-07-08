@@ -4,7 +4,7 @@
   "tags": ["anomaly", "elementary"],
   "timezone": "utc",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "10s",
   "time": { "from": "now-6h", "to": "now" },
   "templating": {
@@ -35,7 +35,7 @@
         {
           "refId": "A",
           "format": "time_series",
-          "rawSql": "SELECT detected_at AS \"time\", observed_value AS \"observed\", expected_value AS \"expected\", expected_low AS \"normal_low\", expected_high AS \"normal_high\" FROM anomaly_results WHERE anomaly_type = 'volume' AND ('$table' = '' OR table_id = NULLIF('$table','')::uuid) AND $__timeFilter(detected_at) ORDER BY detected_at"
+          "rawSql": "SELECT detected_at AS \"time\", observed_value AS \"observed\", expected_value AS \"expected\", expected_low AS \"normal_low\", expected_high AS \"normal_high\" FROM anomaly_results WHERE anomaly_type = 'volume' AND ('$table' = '' OR '$table' = '$__all' OR table_id::text = '$table') AND $__timeFilter(detected_at) ORDER BY detected_at"
         }
       ]
     },
@@ -50,7 +50,7 @@
         {
           "refId": "A",
           "format": "time_series",
-          "rawSql": "SELECT detected_at AS \"time\", observed_value/3600.0 AS \"staleness_hours\", expected_value/3600.0 AS \"expected_cadence_hours\" FROM anomaly_results WHERE anomaly_type = 'freshness' AND ('$table' = '' OR table_id = NULLIF('$table','')::uuid) AND $__timeFilter(detected_at) ORDER BY detected_at"
+          "rawSql": "SELECT detected_at AS \"time\", observed_value/3600.0 AS \"staleness_hours\", expected_value/3600.0 AS \"expected_cadence_hours\" FROM anomaly_results WHERE anomaly_type = 'freshness' AND ('$table' = '' OR '$table' = '$__all' OR table_id::text = '$table') AND $__timeFilter(detected_at) ORDER BY detected_at"
         }
       ]
     },
