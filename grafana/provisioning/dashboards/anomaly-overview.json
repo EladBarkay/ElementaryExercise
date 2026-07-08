@@ -1,0 +1,99 @@
+{
+  "uid": "anomaly-overview",
+  "title": "Anomaly Detection — Overview",
+  "tags": ["anomaly", "elementary"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": { "from": "now-6h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "table",
+        "label": "Table",
+        "type": "query",
+        "datasource": { "type": "postgres", "uid": "timescaledb" },
+        "includeAll": true,
+        "multi": false,
+        "query": "SELECT table_name AS __text, id::text AS __value FROM monitored_tables ORDER BY table_name",
+        "refresh": 2
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Volume — observed vs expected",
+      "type": "timeseries",
+      "datasource": { "type": "postgres", "uid": "timescaledb" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 0 },
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "showPoints": "auto" } }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawSql": "SELECT detected_at AS \"time\", observed_value AS \"observed\", expected_value AS \"expected\", expected_low AS \"normal_low\", expected_high AS \"normal_high\" FROM anomaly_results WHERE anomaly_type = 'volume' AND ('$table' = '' OR table_id = NULLIF('$table','')::uuid) AND $__timeFilter(detected_at) ORDER BY detected_at"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Freshness — staleness vs cadence (hours)",
+      "type": "timeseries",
+      "datasource": { "type": "postgres", "uid": "timescaledb" },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 0 },
+      "fieldConfig": { "defaults": { "unit": "h" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawSql": "SELECT detected_at AS \"time\", observed_value/3600.0 AS \"staleness_hours\", expected_value/3600.0 AS \"expected_cadence_hours\" FROM anomaly_results WHERE anomaly_type = 'freshness' AND ('$table' = '' OR table_id = NULLIF('$table','')::uuid) AND $__timeFilter(detected_at) ORDER BY detected_at"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Anomalies by severity",
+      "type": "timeseries",
+      "datasource": { "type": "postgres", "uid": "timescaledb" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 9 },
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "bars", "stacking": { "mode": "normal" } } }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawSql": "SELECT $__timeGroup(detected_at, '1m') AS \"time\", severity AS metric, count(*) AS value FROM anomaly_results WHERE status = 'anomaly' AND $__timeFilter(detected_at) GROUP BY 1, severity ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Coverage — evaluations by status",
+      "type": "piechart",
+      "datasource": { "type": "postgres", "uid": "timescaledb" },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 9 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT status, count(*) AS count FROM anomaly_results WHERE $__timeFilter(detected_at) GROUP BY status ORDER BY count DESC"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Recent anomalies",
+      "type": "table",
+      "datasource": { "type": "postgres", "uid": "timescaledb" },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 18 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT detected_at, anomaly_type, severity, score, message FROM anomaly_results WHERE status = 'anomaly' AND $__timeFilter(detected_at) ORDER BY detected_at DESC LIMIT 100"
+        }
+      ]
+    }
+  ]
+}
