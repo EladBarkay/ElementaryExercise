@@ -228,6 +228,21 @@ class MetricHistory(Base):
     value: Mapped[float | None] = mapped_column(Double)
 
 
+class SchemaSnapshot(Base):
+    """Point-in-time column signature — the history schema_drift reads. A new
+    row is written only when the signature *changes* (see poll_metadata), so
+    volume is tiny; this is a plain table, NOT a hypertable."""
+    __tablename__ = "schema_snapshots"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    observed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+    table_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    # normalized, ordered signature: [{"name": ..., "type": ...}, ...]
+    columns: Mapped[list] = mapped_column(JSONB, nullable=False)
+
+
 class ChangeEvent(Base):
     __tablename__ = "change_events"
 

@@ -26,6 +26,7 @@ from anomaly.core.types import (
 )
 from anomaly.detection import stats
 from anomaly.detection.anomalies.freshness.interface import FreshnessParams
+from anomaly.detection.anomalies.schema_drift.interface import SchemaDriftParams
 from anomaly.detection.anomalies.volume.interface import VolumeParams
 
 
@@ -128,6 +129,25 @@ class SnowflakeConnector(Connector):
             except Exception as exc:  # noqa: BLE001 — discovery is best-effort
                 findings[name] = {"accessible": False, "error": str(exc)[:200]}
         return findings
+
+    def get_schema_signature(self, table: TableRef) -> list[dict[str, Any]] | None:
+        """Ordered column signature from INFORMATION_SCHEMA.COLUMNS (metadata
+        only — no customer data). Returns ``[{"name","type"}, ...]`` in
+        ORDINAL_POSITION order, or ``None`` if the table is not found."""
+        cur = self._cursor()
+        cur.execute(
+            """
+            SELECT COLUMN_NAME, DATA_TYPE
+            FROM IDENTIFIER(%s)
+            WHERE TABLE_SCHEMA = %s AND TABLE_NAME = %s
+            ORDER BY ORDINAL_POSITION
+            """,
+            (f"{table.database}.INFORMATION_SCHEMA.COLUMNS", table.schema, table.table_name),
+        )
+        rows = cur.fetchall()
+        if not rows:
+            return None
+        return [{"name": name, "type": dtype} for name, dtype in rows]
 
     # -- capability: freshness ------------------------------------------------
     def collect_freshness(
@@ -273,4 +293,83 @@ class SnowflakeConnector(Connector):
             baseline=base,
             message=message,
             details={"approach": "metadata:INFORMATION_SCHEMA.ROW_COUNT"},
+        )
+
+    # -- capability: schema drift ---------------------------------------------
+    # Weight breaking changes (removed / type-changed columns) heavier than
+    # additive ones so the score reflects downstream-break risk.
+    _ADDED_WEIGHT = 1.0
+    _BREAKING_WEIGHT = 4.0
+
+    def collect_schema_drift(
+        self, table: TableRef, params: SchemaDriftParams, history: HistoryView
+    ) -> DetectionSignal:
+        _require_metadata(params.detection_method)
+        now = history.now or datetime.now(timezone.utc)
+        snapshots = history.schema_snapshots
+
+        if len(snapshots) < 2:
+            return DetectionSignal(
+                status=ResultStatus.INSUFFICIENT_DATA,
+                metric="schema_changes",
+                message=(f"{table.table_name}: {len(snapshots)} schema snapshot(s) "
+                         f"(need 2 to diff)"),
+                window_start=snapshots[0].observed_at if snapshots else None,
+                window_end=now,
+                baseline={"method": "column_signature_diff", "n_snapshots": len(snapshots)},
+            )
+
+        prev_snap, curr_snap = snapshots[-2], snapshots[-1]
+        prev = {c["name"]: c.get("type") for c in prev_snap.columns}
+        curr = {c["name"]: c.get("type") for c in curr_snap.columns}
+
+        added = sorted(name for name in curr if name not in prev)
+        removed = sorted(name for name in prev if name not in curr)
+        changed = sorted(
+            name for name in curr if name in prev and curr[name] != prev[name]
+        )
+        changed_detail = [
+            {"name": name, "from": prev[name], "to": curr[name]}
+            for name in changed
+        ]
+
+        # Only the kinds the config counts contribute to the score / breaking
+        # guard; a kind can be silenced (e.g. additive-only rollouts) without
+        # muting the others.
+        n_added = len(added) if params.count_added else 0
+        n_removed = len(removed) if params.count_removed else 0
+        n_changed = len(changed) if params.count_type_changed else 0
+        breaking_changes = n_removed + n_changed
+        total_changes = n_added + n_removed + n_changed
+
+        score = (n_added * self._ADDED_WEIGHT
+                 + breaking_changes * self._BREAKING_WEIGHT)
+        is_anomaly = total_changes > 0 and score >= params.min_score
+        status = ResultStatus.ANOMALY if is_anomaly else ResultStatus.OK
+
+        parts = []
+        if added:
+            parts.append(f"+{len(added)} added ({', '.join(added)})")
+        if removed:
+            parts.append(f"-{len(removed)} removed ({', '.join(removed)})")
+        if changed:
+            parts.append(f"~{len(changed)} type-changed ({', '.join(changed)})")
+        summary = "; ".join(parts) if parts else "no structural change"
+        message = f"{table.table_name} schema drift: {summary}"
+
+        return DetectionSignal(
+            status=status,
+            metric="schema_changes",
+            score=score,
+            observed_value=float(total_changes),
+            direction=Direction.NONE,
+            window_start=prev_snap.observed_at,
+            window_end=curr_snap.observed_at,
+            baseline={"method": "column_signature_diff",
+                      "previous": prev_snap.columns, "current": curr_snap.columns},
+            message=message,
+            details={"approach": "metadata:INFORMATION_SCHEMA.COLUMNS",
+                     "added": added, "removed": removed, "type_changed": changed_detail,
+                     "added_count": n_added, "removed_count": n_removed,
+                     "type_changed_count": n_changed, "breaking_changes": breaking_changes},
         )

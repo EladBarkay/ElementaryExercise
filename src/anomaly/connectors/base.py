@@ -48,6 +48,16 @@ class Connector(ABC):
         access failed). Default: nothing discovered."""
         return {}
 
+    def get_schema_signature(self, table: TableRef) -> list[dict[str, Any]] | None:
+        """Optional: return the table's column signature as a normalized, ordered
+        list of ``{"name","type"}`` dicts (metadata-only, no customer data).
+
+        Used by the scanner to snapshot schema and drive schema_drift detection.
+        Default ``None`` — connectors that don't expose column metadata are left
+        unaffected (no snapshots recorded, schema_drift stays INSUFFICIENT_DATA).
+        """
+        return None
+
     # -- detection methods ----------------------------------------------------
     def supported_methods(self, anomaly_type: str) -> set[str]:
         """Measurement methods this connector can use for an anomaly type

@@ -70,6 +70,15 @@ class MetricPoint:
 
 
 @dataclass
+class SchemaSnapshotPoint:
+    """A point-in-time column signature for a table. ``columns`` is the
+    normalized, ordered signature (list of ``{"name","type"}`` dicts) captured
+    when the schema changed — see the ``schema_snapshots`` table."""
+    observed_at: datetime
+    columns: list[dict[str, Any]] = field(default_factory=list)
+
+
+@dataclass
 class HistoryView:
     """Read-only view of a table's stored history, handed to a connector's
     capability method. Lets the connector compute a signal from history the
@@ -79,6 +88,9 @@ class HistoryView:
     change_timestamps: list[datetime] = field(default_factory=list)
     latest_metadata: Optional["TableMetadata"] = None
     now: Optional[datetime] = None
+    # Ordered oldest→newest column signatures; schema_drift compares the two
+    # most recent to diff added/removed/type-changed columns.
+    schema_snapshots: list[SchemaSnapshotPoint] = field(default_factory=list)
     _series: dict[str, list[MetricPoint]] = field(default_factory=dict)
 
     def series(self, metric: str) -> list[MetricPoint]:

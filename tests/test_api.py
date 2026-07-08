@@ -26,7 +26,7 @@ def test_openapi_builds_and_registers_routes():
 def test_capabilities_endpoint_snowflake():
     cap = capabilities_for_type("snowflake")
     assert cap.source_type == "snowflake"
-    assert set(cap.supported_anomaly_types) == {"freshness", "volume"}
+    assert set(cap.supported_anomaly_types) == {"freshness", "volume", "schema_drift"}
 
 
 def test_capabilities_unknown_source_type_404():

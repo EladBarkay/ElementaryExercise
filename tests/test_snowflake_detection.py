@@ -7,16 +7,20 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from anomaly.connectors.snowflake import SnowflakeConnector
 from anomaly.core.types import (
     Direction,
     HistoryView,
     MetricPoint,
     ResultStatus,
+    SchemaSnapshotPoint,
     TableMetadata,
     TableRef,
 )
 from anomaly.detection.anomalies.freshness.interface import FreshnessParams
+from anomaly.detection.anomalies.schema_drift.interface import SchemaDriftParams
 from anomaly.detection.anomalies.volume.interface import VolumeParams
 
 NOW = datetime(2026, 7, 8, 12, 0, 0, tzinfo=timezone.utc)
@@ -124,3 +128,88 @@ def test_freshness_insufficient_data():
     hist = _freshness_history([300], stale_seconds=300)
     sig = conn.collect_freshness(TABLE, FreshnessParams(min_events=5, lookback="P1D"), hist)
     assert sig.status is ResultStatus.INSUFFICIENT_DATA
+
+
+# -- schema drift ----------------------------------------------------------
+def _schema_history(*signatures):
+    """Build a HistoryView from ordered column signatures (oldest→newest)."""
+    h = HistoryView(now=NOW)
+    h.schema_snapshots = [
+        SchemaSnapshotPoint(observed_at=NOW - timedelta(minutes=10 * (len(signatures) - i)),
+                            columns=cols)
+        for i, cols in enumerate(signatures)
+    ]
+    return h
+
+
+BASE_COLS = [
+    {"name": "ID", "type": "NUMBER"},
+    {"name": "EMAIL", "type": "TEXT"},
+    {"name": "CREATED_AT", "type": "TIMESTAMP_NTZ"},
+]
+
+
+def test_schema_drift_added_column_flagged():
+    conn = SnowflakeConnector()
+    added = BASE_COLS + [{"name": "PHONE", "type": "TEXT"}]
+    sig = conn.collect_schema_drift(TABLE, SchemaDriftParams(), _schema_history(BASE_COLS, added))
+    assert sig.status is ResultStatus.ANOMALY
+    assert sig.details["added"] == ["PHONE"]
+    assert sig.details["breaking_changes"] == 0
+    assert sig.observed_value == 1
+    assert sig.score == 1.0
+    assert "RAW_ORDERS_TRAINING" in sig.message
+
+
+def test_schema_drift_removed_column_is_breaking():
+    conn = SnowflakeConnector()
+    removed = BASE_COLS[:-1]  # drop CREATED_AT
+    sig = conn.collect_schema_drift(TABLE, SchemaDriftParams(), _schema_history(BASE_COLS, removed))
+    assert sig.status is ResultStatus.ANOMALY
+    assert sig.details["removed"] == ["CREATED_AT"]
+    assert sig.details["breaking_changes"] == 1
+    assert sig.score == 4.0
+
+
+def test_schema_drift_type_change_is_breaking():
+    conn = SnowflakeConnector()
+    retyped = [dict(c) for c in BASE_COLS]
+    retyped[0]["type"] = "TEXT"  # ID NUMBER -> TEXT
+    sig = conn.collect_schema_drift(TABLE, SchemaDriftParams(), _schema_history(BASE_COLS, retyped))
+    assert sig.status is ResultStatus.ANOMALY
+    assert sig.details["type_changed"] == [{"name": "ID", "from": "NUMBER", "to": "TEXT"}]
+    assert sig.details["breaking_changes"] == 1
+    assert sig.score == 4.0
+
+
+def test_schema_drift_identical_is_ok():
+    conn = SnowflakeConnector()
+    sig = conn.collect_schema_drift(TABLE, SchemaDriftParams(),
+                                    _schema_history(BASE_COLS, list(BASE_COLS)))
+    assert sig.status is ResultStatus.OK
+    assert sig.observed_value == 0
+    assert sig.direction is Direction.NONE
+
+
+def test_schema_drift_insufficient_data():
+    conn = SnowflakeConnector()
+    sig = conn.collect_schema_drift(TABLE, SchemaDriftParams(), _schema_history(BASE_COLS))
+    assert sig.status is ResultStatus.INSUFFICIENT_DATA
+
+
+def test_schema_drift_added_ignored_when_disabled():
+    conn = SnowflakeConnector()
+    added = BASE_COLS + [{"name": "PHONE", "type": "TEXT"}]
+    sig = conn.collect_schema_drift(
+        TABLE, SchemaDriftParams(count_added=False), _schema_history(BASE_COLS, added))
+    # additive change no longer counts → OK, but still reported for context
+    assert sig.status is ResultStatus.OK
+    assert sig.details["added"] == ["PHONE"]
+    assert sig.details["added_count"] == 0
+
+
+def test_schema_drift_detection_method_guard():
+    conn = SnowflakeConnector()
+    with pytest.raises(NotImplementedError):
+        conn.collect_schema_drift(TABLE, SchemaDriftParams(detection_method="table_scan"),
+                                  _schema_history(BASE_COLS, list(BASE_COLS)))
