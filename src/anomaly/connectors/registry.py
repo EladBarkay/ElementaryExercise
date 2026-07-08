@@ -57,3 +57,4 @@ def _ensure_loaded() -> None:
         return
     _loaded = True
     from anomaly.connectors import snowflake as _sf  # noqa: F401  (self-registers)
+    from anomaly.connectors import oracle as _ora  # noqa: F401  (self-registers)

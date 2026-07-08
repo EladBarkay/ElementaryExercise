@@ -20,6 +20,7 @@ dependencies = [
     "confluent-kafka>=2.4",
     # connectors
     "snowflake-connector-python>=3.11",
+    "oracledb>=2.0",         # thin-mode Oracle driver (no Oracle client needed)
     "cryptography>=42.0",
     # misc
     "isodate>=0.6",          # ISO-8601 duration parsing (P30D, ...)

@@ -28,6 +28,16 @@ class Settings(BaseSettings):
     snowflake_private_key_path: Optional[str] = None
     snowflake_private_key_passphrase: Optional[str] = None
 
+    # --- Oracle (freshness-only connector) ---------------------------------
+    # dsn is an Easy Connect string or a tnsnames alias; wallet/config_dir are
+    # only needed for mTLS (e.g. Autonomous DB). Thin mode is the default.
+    oracle_user: Optional[str] = None
+    oracle_password: Optional[str] = None
+    oracle_dsn: Optional[str] = None
+    oracle_config_dir: Optional[str] = None
+    oracle_wallet_location: Optional[str] = None
+    oracle_wallet_password: Optional[str] = None
+
     # --- TimescaleDB -------------------------------------------------------
     postgres_user: str = "anomaly"
     postgres_password: str = "anomaly"
