@@ -64,6 +64,34 @@ class TableMetadata:
 
 
 @dataclass
+class MetricPoint:
+    observed_at: datetime
+    value: Optional[float]
+
+
+@dataclass
+class HistoryView:
+    """Read-only view of a table's stored history, handed to a connector's
+    capability method. Lets the connector compute a signal from history the
+    scanner already collected — or ignore it and query its own source. Keeps
+    the capability interfaces free of any DB dependency.
+    """
+    change_timestamps: list[datetime] = field(default_factory=list)
+    latest_metadata: Optional["TableMetadata"] = None
+    now: Optional[datetime] = None
+    _series: dict[str, list[MetricPoint]] = field(default_factory=dict)
+
+    def series(self, metric: str) -> list[MetricPoint]:
+        return self._series.get(metric, [])
+
+    def values(self, metric: str) -> list[float]:
+        return [p.value for p in self._series.get(metric, []) if p.value is not None]
+
+    def add_series(self, metric: str, points: list[MetricPoint]) -> None:
+        self._series[metric] = points
+
+
+@dataclass
 class DetectionSignal:
     """Normalized detector output — the boundary between per-DB measuring and
     the shared severity mapping.
