@@ -60,4 +60,12 @@ MANIFEST
 .env
 .env.local
 .env.*.local
+auth.key
+auth.pass
+*.pem
+*.p8
+rsa_key*
 
+
+# Run output artifact
+freshness_report.json
