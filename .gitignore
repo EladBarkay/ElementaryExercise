@@ -66,3 +66,6 @@ auth.pass
 *.p8
 rsa_key*
 
+
+# Run output artifact
+freshness_report.json
